@@ -99,20 +99,19 @@ test("质量标签:互关、大V、疑似互粉号", () => {
   assert.deepEqual(P.tags(farm, null, NOW, on).map((t) => t.key), ["farm"]);
 });
 
-test("默认设置:热度条、AI 检测关、关粉比开、标签显示全部、互粉号/新号/老号关", () => {
+test("默认设置:热度条、关粉比开、标签显示全部、互粉号/新号/老号关", () => {
   const d = P.mergeSettings();
   assert.equal(d.skin, "heatbar");
-  assert.equal(d.showAiText, false);
   assert.equal(d.showRatio, true);
   assert.equal(d.maxTags, 7);
   assert.deepEqual([d.tags.farm, d.tags.newAcct, d.tags.oldAcct], [false, false, false]);
   // 用户已保存的选择不受默认值改动影响
-  const kept = P.mergeSettings({ skin: "signal", showAiText: true, maxTags: 3, tags: { oldAcct: true } });
-  assert.deepEqual([kept.skin, kept.showAiText, kept.maxTags, kept.tags.oldAcct], ["signal", true, 3, true]);
+  const kept = P.mergeSettings({ skin: "signal", maxTags: 3, tags: { oldAcct: true } });
+  assert.deepEqual([kept.skin, kept.maxTags, kept.tags.oldAcct], ["signal", 3, true]);
 });
 
 test("mergeSettings 校正非法值并保留标签开关", () => {
-  const s = P.mergeSettings({ layout: "x", maxTags: 99, velocityTrending: 5000, velocityViral: 100, mutualDelayMs: 10, tags: { bigV: false, junk: 1 }, showVelocity: "yes" });
+  const s = P.mergeSettings({ layout: "x", maxTags: 99, velocityTrending: 5000, velocityViral: 100, tags: { bigV: false, junk: 1 }, showVelocity: "yes" });
   assert.equal(s.layout, "auto");
   assert.equal(s.maxTags, 7);
   assert.ok(s.velocityTrending < s.velocityHot && s.velocityHot < s.velocityViral);
@@ -122,11 +121,9 @@ test("mergeSettings 校正非法值并保留标签开关", () => {
   assert.deepEqual([keep.velocityTrending, keep.velocityHot, keep.velocityViral], [6000, 6001, 20000]);
   const ok = P.mergeSettings({ velocityTrending: 2000, velocityHot: 6000, velocityViral: 20000 });
   assert.deepEqual([ok.velocityTrending, ok.velocityHot, ok.velocityViral], [2000, 6000, 20000]);
-  assert.equal(s.mutualDelayMs, 800);
   assert.equal(s.tags.bigV, false);
   assert.equal(s.tags.junk, undefined);
   assert.equal(s.showVelocity, true);
-  assert.equal(s.mutualEnabled, true);
 });
 
 test("mergeSettings 主题与流速独立开关", () => {
@@ -140,11 +137,7 @@ test("mergeSettings 主题与流速独立开关", () => {
   assert.equal(s.showVelocity, true);
 });
 
-test("following 页路径识别", () => {
-  assert.equal(P.followingPageHandle("/Snow_123/following"), "snow_123");
-  assert.equal(P.followingPageHandle("/snow/followers"), null);
-  assert.equal(P.followingPageHandle("/snow/verified_followers"), null);
-  assert.equal(P.followingPageHandle("/i/following"), null);
+test("主页路径识别", () => {
   assert.equal(P.profilePathToHandle("/Snow"), "snow");
   assert.equal(P.profilePathToHandle("/home"), null);
 });
@@ -188,20 +181,6 @@ test("fmtVel 四档默认显示为 500 / 1k / 5k / 1万", () => {
   assert.equal(P.fmtVel(4999), "4.9k");
   assert.equal(P.fmtVel(9999), "9.9k");
   assert.equal(P.fmtVel(123456), "12.3万");
-});
-
-test("取关小时额度:满 50 人暂停,最早一条过期后恢复 1 个名额", () => {
-  const log = Array.from({ length: 50 }, (_, i) => NOW - 50 * 60e3 + i * 60e3); // 50 分钟前起每分钟 1 个
-  const q = P.unfollowQuota(log, NOW);
-  assert.equal(q.used, 50);
-  assert.equal(q.left, 0);
-  assert.equal(q.resetInMs, 10 * 60e3);
-  assert.equal(P.unfollowQuota(log, NOW + 10 * 60e3).left, 1);
-  const mixed = P.unfollowQuota([NOW - 2 * HOUR, NOW - 1000, "x", NOW + 5000], NOW);
-  assert.equal(mixed.used, 1);
-  assert.equal(mixed.left, 49);
-  assert.equal(mixed.resetInMs, 0);
-  assert.equal(P.unfollowQuota(null, NOW).left, 50);
 });
 
 test("LruMap:超出上限淘汰最久未用的,get 会刷新顺序,peek 不会", () => {

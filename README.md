@@ -1,3 +1,9 @@
+> **精简只读 Fork 说明（Snow X Assistant Lite）**：
+> 本仓库 Fork 自 [Andrew-liu/snow-x-assistant](https://github.com/Andrew-liu/snow-x-assistant)（MIT License），仅保留零风控核心能力：
+> - **保留**：推文曝光量、瞬时流速、粉丝与账号质量标签、悬停详情卡、高级搜索面板、高清视频下载。
+> - **移除**：互关清理/批量自动取关（`following.js`，DOM 自动化写操作）、X 长文 Markdown 导入（`article.js` / `article-main.js` / `lib/markdown.js` 及 `https://*/*` 可选跨站权限）、本地 AI 文本检测（`lib/aitext.js`）。
+> - **安装方式**：Chrome 打开 `chrome://extensions/` → 开启「开发者模式」→ 点击「加载已解压的扩展程序」→ 选择本仓库根目录即可。
+
 <div align="center">
   <img src="icons/icon128.png" width="96" height="96" alt="Snow X Assistant Logo" />
   <h1>Snow X Assistant</h1>

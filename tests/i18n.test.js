@@ -34,16 +34,6 @@ test("parts 把 {b} 换成节点,其余保持文本", () => {
   assert.deepEqual(I.parts("mc.resOk", null, [node], "en"), ["Done! Unfollowed ", node]);
 });
 
-test("每条 AI 检测规则都有另一种语言的名字", () => {
-  const src = fs.readFileSync(path.join(__dirname, "../lib/aitext.js"), "utf8");
-  const ids = [...src.matchAll(/(?:rx\(|id: )"((?:zh|en|x)\.[a-z_]+)"/g)].map((m) => m[1]);
-  assert.ok(ids.length > 40, `ids=${ids.length}`);
-  for (const id of ids) {
-    const need = id.startsWith("en.") ? "zh" : "en";
-    assert.ok(I.RULES[need][id], `${need} 缺少 ${id}`);
-  }
-});
-
 test("mergeSettings 校验外观和语言", () => {
   assert.equal(P.mergeSettings().theme, "auto");
   assert.equal(P.mergeSettings().lang, "auto");

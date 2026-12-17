@@ -22,8 +22,6 @@
   const domTweetSeen = new P.LruMap(TWEETS_MAX); // 已计入内容方向的推文 ID,避免重复累计
   let domDirty = false;
   let saveTimer = null;
-  const AI = window.SnowXAiText;
-  const aiCache = new P.LruMap(TWEETS_MAX);   // tweetId -> { key, res },正文不变就不重算
   let settings = null;
   let lastCustom = "";
   let settingsVer = 0;
@@ -33,9 +31,6 @@
   let fullPass = false;   // 下一次渲染处理视口附近的全部元素
   let timer = null;
   let rafId = null;
-
-  // 供 following.js 读取 GraphQL 里的关注关系
-  window.__sxaUsers = users;
 
   // ---------- 设置 ----------
   function init() {
@@ -99,7 +94,7 @@
   // 一个标签功能都没开时不预留
   function syncLayout() {
     const badgeViews = settings.showViews && settings.viewsPlacement !== "actionBar";
-    const on = settings.tagsEnabled || badgeViews || settings.showVelocity || settings.showAiText;
+    const on = settings.tagsEnabled || badgeViews || settings.showVelocity;
     if (on) {
       if (document.documentElement.dataset.sxaLayout !== settings.layout)
         document.documentElement.dataset.sxaLayout = settings.layout;
@@ -309,24 +304,12 @@
     return null;
   }
 
-  const AI_SHORT = Object.freeze({ short: true });
-
-  function aiFor(id, text) {
-    if (!AI || !id || !text) return null;
-    const key = text.length + ":" + text.slice(0, 48);
-    const hit = aiCache.get(id);
-    if (hit && hit.key === key) return hit.res || AI_SHORT;
-    const res = AI.detect(text);
-    aiCache.set(id, { key, res });
-    return res || AI_SHORT;
-  }
-
   // ---------- 标签构建 ----------
-  function buildBadge(handle, tweet, compact, ai, tweetId) {
+  function buildBadge(handle, tweet, compact, tweetId) {
     const u = handle ? users.get(handle) : null;
     const d = handle ? domScores.get(handle) : null;
     const built = window.SnowXBadge.build({
-      user: u, stat: handle ? stats.get(handle) : null, domScores: d ? d.s : null, tweet, ai, settings, now: Date.now(), compact,
+      user: u, stat: handle ? stats.get(handle) : null, domScores: d ? d.s : null, tweet, settings, now: Date.now(), compact,
     });
     if (!built) return null;
     const wrap = built.wrap;
@@ -340,14 +323,14 @@
     return built;
   }
 
-  function sigOf(handle, tweet, compact, ai) {
+  function sigOf(handle, tweet, compact) {
     const u = handle ? users.get(handle) : null;
     const s = handle ? stats.get(handle) : null;
     const d = handle ? domScores.get(handle) : null;
     const vt = tweet && settings.showVelocity ? P.velocityTag(tweet, Date.now(), settings) : null;
     return [
       u ? u.followers : "-", s ? s.views : 0, u ? u.followedBy : "", u ? u.iFollow : "", u && u.bio ? u.bio.length : 0, d ? d.n : 0,
-      tweet ? tweet.id : "", tweet ? tweet.views : "", vt ? vt.text : "", ai ? (ai.short ? "s" : ai.score) : "", settingsVer, compact ? 1 : 0,
+      tweet ? tweet.id : "", tweet ? tweet.views : "", vt ? vt.text : "", settingsVer, compact ? 1 : 0,
     ].join("|");
   }
 
@@ -412,14 +395,11 @@
     const hasUser = settings.tagsEnabled && handle && users.has(handle);
     const hasViews = !!(settings.showViews && settings.viewsPlacement !== "actionBar" && tweet && tweet.views > 0);
     const hasVel = settings.showVelocity && tweet;
-    let ai = null;
-    const text = (tweet && tweet.text) || ((settings.showAiText || (settings.tagsEnabled && settings.tags.domain)) ? domText(article, un) : null);
+    const text = (tweet && tweet.text) || ((settings.tagsEnabled && settings.tags.domain) ? domText(article, un) : null);
     if (id && handle && text && !domTweetSeen.has(id)) recordTweetDomains(id, handle, text, Date.now());
-    if (settings.showAiText && id) ai = aiFor(id, text);
-    const hasAi = !!(ai && !ai.short && ai.score > 0);
-    if (!hasUser && !hasViews && !hasVel && !hasAi) { removePlaced(un); return null; }
+    if (!hasUser && !hasViews && !hasVel) { removePlaced(un); return null; }
 
-    const sig = sigOf(handle, tweet, false, ai);
+    const sig = sigOf(handle, tweet, false);
     const rec = placed.get(un);
     if (rec && rec.badge.isConnected && rec.sig === sig) {
       if (settings.layout !== "inline" && !rec.badge.classList.contains("sxa-below") && rec.badge.childElementCount > 1) {
@@ -430,7 +410,7 @@
     }
     removePlaced(un);
 
-    const built = buildBadge(handle, tweet, false, ai, id);
+    const built = buildBadge(handle, tweet, false, id);
     if (!built) return null;
     un.append(built.wrap);
     placed.set(un, { badge: built.wrap, sig });
@@ -575,7 +555,7 @@
     if (!document.documentElement.dataset.sxaLang) syncLang();
     if (!document.documentElement.dataset.sxaLayout) syncLayout();
     syncTheme();
-    if (!settings.tagsEnabled && !settings.showViews && !settings.showVelocity && !settings.showAiText && !settings.showDownload) {
+    if (!settings.tagsEnabled && !settings.showViews && !settings.showVelocity && !settings.showDownload) {
       dirty.clear();
       fullPass = false;
       cleanup();
@@ -1129,41 +1109,6 @@
       if (foot) sec.append(E("div", "sxa-foot", foot));
       box.append(sec);
     }
-
-    const air = tweetId && settings.showAiText ? aiCache.peek(tweetId) : null;
-    if (air && air.res && air.res.score > 0) box.append(aiSection(air.res));
-  }
-
-  // AI 检测明细:总分、档位、命中最多的 4 条规则和命中片段
-  function aiSection(r) {
-    const sec = E("div", "sxa-tw sxa-ai-sec");
-    sec.dataset.ai = String(r.level);
-    const head = E("div", "sxa-ai-head");
-    const num = E("div", "sxa-read-n");
-    num.append(E("b", "sxa-n", r.score + "%"), E("span", null, T("tip.ai", { lang: T(r.lang === "zh" ? "tip.zh" : "tip.en") })));
-    head.append(num, E("span", "sxa-pill ai", window.SnowXBadge.aiLevelName(r.level)));
-    sec.append(head);
-    const row = (h) => {
-      const el = E("div", "sxa-ai-hit");
-      el.append(E("span", null, I.ruleLabel(h.id, h.label) + (h.n > 1 ? ` ×${h.n}` : "")), E("q", null, h.sample || ""));
-      return el;
-    };
-    if (r.hits.length) {
-      const list = E("div", "sxa-ai-hits");
-      for (const h of r.hits.slice(0, 4)) list.append(row(h));
-      sec.append(list);
-    } else {
-      sec.append(E("div", "sxa-foot", T("tip.aiNone")));
-    }
-    const bait = r.bait || [];
-    if (bait.length) {
-      sec.append(E("div", "sxa-foot", T("tip.aiBait")));
-      const list = E("div", "sxa-ai-hits");
-      for (const h of bait.slice(0, 2)) list.append(row(h));
-      sec.append(list);
-    }
-    sec.append(E("div", "sxa-foot", T("tip.aiNote")));
-    return sec;
   }
 
   function showTip(badge) {

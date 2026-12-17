@@ -6,7 +6,7 @@
   const I = window.SnowXI18n;
   const T = (k, v) => I.t(k, v);
   const TAB_KEY = "sxa_popup_tab";
-  const TABS = ["tags", "skin", "dl", "mutual", "general"];
+  const TABS = ["tags", "skin", "dl", "general"];
   const HOUR = 3600e3;
   let settings = null;
   let onLangChange = null; // 下载页注册,语言切换后重画
@@ -92,13 +92,11 @@
     settings.velocityViral,
   ];
 
-  const aiSample = (score) => ({ score, level: score >= 75 ? 2 : 1, lang: "zh", hits: [] });
-
   function renderPreview(now) {
     const slot = document.getElementById("previewSlot");
     const empty = document.getElementById("previewEmpty");
     slot.replaceChildren();
-    const built = B.build({ user: sampleUser, stat: sampleStat, tweet: tweetAt(levelSamples()[1], now), ai: aiSample(82), settings, now, compact: false });
+    const built = B.build({ user: sampleUser, stat: sampleStat, tweet: tweetAt(levelSamples()[1], now), settings, now, compact: false });
     if (built) slot.append(built.wrap);
     empty.hidden = !!built;
     document.getElementById("skinLink").textContent = T("skin.link", { name: T("skin." + settings.skin) });
@@ -141,17 +139,7 @@
       if (head) mock.append(head.wrap);
       const lv = B.el("span", "skin-levels");
       lv.append(B.el("span", "skin-cap", T("skin.capVel")), levels);
-
-      const aiOnly = Object.assign({}, full, { tagsEnabled: false, showViews: false, showVelocity: false, showAiText: true });
-      const aiRow = B.el("span", "sxa-badge");
-      aiRow.dataset.sxaSkin = key;
-      for (const sc of [12, 58, 86]) {
-        const a = B.build({ ai: aiSample(sc), settings: aiOnly, now });
-        if (a) aiRow.append(...a.wrap.children);
-      }
-      const aiLv = B.el("span", "skin-levels");
-      aiLv.append(B.el("span", "skin-cap", T("skin.capAi")), aiRow);
-      body.append(title, mock, lv, aiLv);
+      body.append(title, mock, lv);
       label.append(input, body);
       box.append(label);
     }
@@ -302,33 +290,8 @@
   function dlRefresh() {
     if (dlMsg) setStatus(dlMsg.key, dlMsg.vars, dlMsg.kind);
     renderDl();
-    syncMdPermBtn();
   }
   onLangChange = dlRefresh;
-
-  // ---------- 可选跨站图床权限 (X 长文 Markdown 导入) ----------
-  const mdPermBtn = document.getElementById("mdPermBtn");
-  let mdPermGranted = false;
-  function syncMdPermBtn() {
-    if (!mdPermBtn) return;
-    if (!chrome.permissions || !chrome.permissions.contains) { mdPermBtn.hidden = true; return; }
-    chrome.permissions.contains({ origins: ["https://*/*"] }, (ok) => {
-      void chrome.runtime.lastError;
-      mdPermGranted = !!ok;
-      mdPermBtn.textContent = T(mdPermGranted ? "md.perm.granted" : "md.perm.grant");
-    });
-  }
-  if (mdPermBtn) {
-    syncMdPermBtn();
-    mdPermBtn.addEventListener("click", () => {
-      if (!chrome.permissions) return;
-      if (mdPermGranted) {
-        chrome.permissions.remove({ origins: ["https://*/*"] }, () => { void chrome.runtime.lastError; syncMdPermBtn(); });
-      } else {
-        chrome.permissions.request({ origins: ["https://*/*"] }, () => { void chrome.runtime.lastError; syncMdPermBtn(); });
-      }
-    });
-  }
 
   dlForm.addEventListener("submit", (e) => { e.preventDefault(); resolveInput(); });
   dlInput.addEventListener("paste", () => setTimeout(() => { if (P.tweetIdFromInput(dlInput.value)) resolveInput(); }, 0));
